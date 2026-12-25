@@ -10,15 +10,15 @@
 
 ---
 
-**Brim** sits quietly in your macOS menu bar showing live CPU die temperature and memory usage side by side (`58°C · 18.9GB`), then opens into a clean frosted-glass popover with a memory breakdown, live sparkline, and top memory-consuming apps — built in pure Rust with zero Electron or WebView overhead.
+**Brim** sits quietly in your macOS menu bar showing live CPU die temperature and memory usage side by side (`58°C · 18.9GB`), then opens into a calm, minimal frosted-glass popover with a live sparkline and clean memory breakdown — built in pure Rust with zero Electron or WebView overhead.
 
 ## Features
 
-- **Minimal in the bar, detailed on click**: Shows a Retina pressure dot alongside live CPU temperature and RAM usage using tabular monospaced digits that never jitter.
+- **Minimal in the bar, calm on click**: Shows a crisp status dot alongside live CPU temperature and RAM usage using tabular monospaced digits that never jitter.
 - **Native Apple Silicon thermals (no sudo)**: Reads deduplicated SoC/CPU die sensors directly via IOKit HID thermal services.
 - **Activity-Monitor-accurate memory**: Calculates `App + Wired + Compressed` directly from Mach `host_statistics64`, plus swap usage and macOS kernel memory pressure.
-- **Clean frosted-glass popover**: Displays live RAM + CPU temperature, a segmented memory bar, a smooth cubic-Bezier gradient sparkline, a 2×3 color-keyed breakdown, and the top 5 apps grouped by `.app` bundle.
-- **Built-in Display menu**: Switch status bar formats (`18.5GB`, `18.5 / 24 GB`, `77%`, `18.5GB · 77%`, `5.5GB free`), toggle CPU temperature, °C / °F, status dot, and refresh rate (`1s`, `2s`, `5s`).
+- **Compact frosted-glass popover**: Single unified telemetry card with live RAM + CPU temperature, segmented memory bar, smooth gradient sparkline, and a clean 2×3 color-keyed breakdown (`App`, `Wired`, `Comp.`, `Cached`, `Swap`, `Free`).
+- **Built-in Display menu**: Switch status bar formats (`18.5GB`, `18.5 / 24 GB`, `77%`, `18.5GB · 77%`, `5.5GB free`), toggle CPU temperature, °C / °F, status dot, refresh rate (`1s`, `2s`, `5s`), or open Activity Monitor.
 - **Launch at login**: One-click macOS `LaunchAgent` toggle right in the popover footer (with a single-instance lock so duplicates never spawn).
 
 ## How It Works

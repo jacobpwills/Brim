@@ -9,7 +9,7 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use std::cell::Cell;
 
 // ---------------------------------------------------------------------------
-// FlippedView: top-left coordinate origin container for clean AppKit layouts
+// FlippedView: top-left coordinate origin container
 // ---------------------------------------------------------------------------
 
 define_class!(
@@ -35,18 +35,13 @@ impl FlippedView {
 }
 
 // ---------------------------------------------------------------------------
-// GlassCardView: macOS Control-Center style frosted surface card with hairline border
+// GlassCardView: minimal translucent surface card with subtle hairline stroke
 // ---------------------------------------------------------------------------
-
-pub struct GlassCardIvars {
-    show_vertical_divider: Cell<bool>,
-    horizontal_divider_y: Cell<f64>,
-}
 
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = GlassCardIvars]
+    #[ivars = ()]
     pub struct GlassCardView;
 
     impl GlassCardView {
@@ -59,7 +54,7 @@ define_class!(
         fn draw_rect(&self, _dirty_rect: CGRect) {
             let bounds = self.bounds();
             let inset_rect = CGRect::new(
-                CGPoint::new(bounds.origin.x + 0.5, bounds.origin.y + 0.5),
+                CGPoint::new(0.5, 0.5),
                 CGSize::new(
                     (bounds.size.width - 1.0).max(1.0),
                     (bounds.size.height - 1.0).max(1.0),
@@ -68,137 +63,55 @@ define_class!(
             let card = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
                 inset_rect, 11.0, 11.0,
             );
-
-            // Subtle adaptive translucent surface that works cleanly in both Light & Dark Mode.
             NSColor::controlBackgroundColor()
-                .colorWithAlphaComponent(0.32)
+                .colorWithAlphaComponent(0.30)
                 .setFill();
             card.fill();
 
-            // Crisp 0.5pt hairline edge stroke.
             NSColor::labelColor()
-                .colorWithAlphaComponent(0.085)
+                .colorWithAlphaComponent(0.08)
                 .setStroke();
             card.setLineWidth(0.75);
             card.stroke();
-
-            if self.ivars().show_vertical_divider.get() {
-                let mid_x = (bounds.size.width * 0.5).floor() + 0.5;
-                NSColor::labelColor()
-                    .colorWithAlphaComponent(0.07)
-                    .setStroke();
-                let line = NSBezierPath::bezierPath();
-                line.setLineWidth(0.75);
-                line.moveToPoint(CGPoint::new(mid_x, 10.0));
-                line.lineToPoint(CGPoint::new(mid_x, bounds.size.height - 10.0));
-                line.stroke();
-            }
-
-            let h_div = self.ivars().horizontal_divider_y.get();
-            if h_div > 0.0 {
-                let y = h_div.floor() + 0.5;
-                NSColor::labelColor()
-                    .colorWithAlphaComponent(0.07)
-                    .setStroke();
-                let line = NSBezierPath::bezierPath();
-                line.setLineWidth(0.75);
-                line.moveToPoint(CGPoint::new(12.0, y));
-                line.lineToPoint(CGPoint::new(bounds.size.width - 12.0, y));
-                line.stroke();
-            }
         }
     }
 );
 
 impl GlassCardView {
     pub fn new(mtm: MainThreadMarker, frame: CGRect) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(GlassCardIvars {
-            show_vertical_divider: Cell::new(false),
-            horizontal_divider_y: Cell::new(0.0),
-        });
+        let this = mtm.alloc::<Self>().set_ivars(());
         // SAFETY: `initWithFrame:` is the designated initializer of `NSView`.
         unsafe { msg_send![super(this), initWithFrame: frame] }
-    }
-
-    pub fn set_vertical_divider(&self, enabled: bool) {
-        self.ivars().show_vertical_divider.set(enabled);
-        self.setNeedsDisplay(true);
-    }
-
-    pub fn set_horizontal_divider_y(&self, y: f64) {
-        self.ivars().horizontal_divider_y.set(y);
-        self.setNeedsDisplay(true);
     }
 }
 
 // ---------------------------------------------------------------------------
-// HealthPillView: refined tinted status capsule with hairline border & glow dot
+// StatusDotView: quiet minimal glowing dot for header status indicator
 // ---------------------------------------------------------------------------
 
-pub struct HealthPillIvars {
+pub struct StatusDotIvars {
     health: Cell<HealthLevel>,
 }
 
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = HealthPillIvars]
-    pub struct HealthPillView;
+    #[ivars = StatusDotIvars]
+    pub struct StatusDotView;
 
-    impl HealthPillView {
-        #[unsafe(method(isFlipped))]
-        fn is_flipped(&self) -> bool {
-            true
-        }
-
+    impl StatusDotView {
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty_rect: CGRect) {
-            let bounds = self.bounds();
-            let inset = CGRect::new(
-                CGPoint::new(0.5, 0.5),
-                CGSize::new(
-                    (bounds.size.width - 1.0).max(1.0),
-                    (bounds.size.height - 1.0).max(1.0),
-                ),
-            );
-            let health = self.ivars().health.get();
-            let (r, g, b) = health_rgb(health);
-
-            let radius = inset.size.height * 0.5;
-            let pill = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
-                inset, radius, radius,
-            );
-
-            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.13).setFill();
-            pill.fill();
-
-            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.25).setStroke();
-            pill.setLineWidth(0.75);
-            pill.stroke();
-
-            // Glowing core dot on left
-            let dot_size = 5.5;
-            let dot_y = (bounds.size.height - dot_size) * 0.5;
-            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.28).setFill();
-            NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-                CGPoint::new(6.5, dot_y - 1.0),
-                CGSize::new(dot_size + 2.0, dot_size + 2.0),
-            ))
-            .fill();
-
+            let (r, g, b) = health_rgb(self.ivars().health.get());
             NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0).setFill();
-            NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-                CGPoint::new(7.5, dot_y),
-                CGSize::new(dot_size, dot_size),
-            ))
-            .fill();
+            NSBezierPath::bezierPathWithOvalInRect(self.bounds()).fill();
         }
     }
 );
 
-impl HealthPillView {
+impl StatusDotView {
     pub fn new(mtm: MainThreadMarker, frame: CGRect) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(HealthPillIvars {
+        let this = mtm.alloc::<Self>().set_ivars(StatusDotIvars {
             health: Cell::new(HealthLevel::Normal),
         });
         // SAFETY: `initWithFrame:` is the designated initializer of `NSView`.
@@ -212,7 +125,7 @@ impl HealthPillView {
 }
 
 // ---------------------------------------------------------------------------
-// StackedMemoryBarView: jewel-like segmented bar with crisp optical gaps
+// StackedMemoryBarView: slim segmented bar (App | Wired | Compressed | Cached)
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Default)]
@@ -306,7 +219,7 @@ impl StackedMemoryBarView {
 }
 
 // ---------------------------------------------------------------------------
-// SparklineView: smooth cubic-Bezier curve with vertical gradient & live dot
+// SparklineView: whisper-quiet smooth cubic-Bezier gradient sparkline
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
@@ -340,25 +253,8 @@ define_class!(
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, _dirty_rect: CGRect) {
             let bounds = self.bounds();
-            let card = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, 7.0, 7.0);
-            NSColor::labelColor()
-                .colorWithAlphaComponent(0.035)
-                .setFill();
-            card.fill();
-            card.addClip();
-
-            // Subtle 50% and 80% reference guide lines
-            NSColor::labelColor()
-                .colorWithAlphaComponent(0.06)
-                .setStroke();
-            for level in [0.50_f64, 0.80_f64] {
-                let y = (bounds.size.height * level).floor() + 0.5;
-                let guide = NSBezierPath::bezierPath();
-                guide.setLineWidth(0.75);
-                guide.moveToPoint(CGPoint::new(0.0, y));
-                guide.lineToPoint(CGPoint::new(bounds.size.width, y));
-                guide.stroke();
-            }
+            let clip = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, 5.0, 5.0);
+            clip.addClip();
 
             let data = self.ivars().data.get();
             if data.len == 0 {
@@ -366,8 +262,8 @@ define_class!(
             }
 
             let (r, g, b) = health_rgb(data.health);
-            let pad_y = 6.0;
-            let right_pad = 5.0;
+            let pad_y = 4.0;
+            let right_pad = 4.0;
             let usable_w = (bounds.size.width - right_pad).max(1.0);
             let usable_h = (bounds.size.height - pad_y * 2.0).max(1.0);
             let step_x = usable_w / (HISTORY_LEN.saturating_sub(1) as f64);
@@ -386,7 +282,7 @@ define_class!(
 
             if data.len == 1 {
                 let p = pts[0];
-                let left = CGPoint::new((p.x - 14.0).max(0.0), p.y);
+                let left = CGPoint::new((p.x - 12.0).max(0.0), p.y);
                 line.moveToPoint(left);
                 line.lineToPoint(p);
                 fill.moveToPoint(CGPoint::new(left.x, 0.0));
@@ -399,7 +295,6 @@ define_class!(
                 fill.moveToPoint(CGPoint::new(first.x, 0.0));
                 fill.lineToPoint(first);
 
-                // Smooth horizontal-tangent cubic Bezier interpolation (monotone, no overshoot).
                 for i in 1..data.len {
                     let prev = pts[i - 1];
                     let curr = pts[i];
@@ -415,8 +310,7 @@ define_class!(
             }
             fill.closePath();
 
-            // Vertical fade gradient under the sparkline (270 deg = top to bottom in AppKit).
-            let top_col = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.24);
+            let top_col = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.20);
             let bot_col = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.0);
             if let Some(grad) =
                 NSGradient::initWithStartingColor_endingColor(NSGradient::alloc(), &top_col, &bot_col)
@@ -424,22 +318,15 @@ define_class!(
                 grad.drawInBezierPath_angle(&fill, 270.0);
             }
 
-            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.92).setStroke();
-            line.setLineWidth(1.65);
+            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.88).setStroke();
+            line.setLineWidth(1.5);
             line.stroke();
 
-            // Glowing live endpoint dot at the newest sample.
             let last = pts[data.len - 1];
-            NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.28).setFill();
-            NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-                CGPoint::new(last.x - 4.0, last.y - 4.0),
-                CGSize::new(8.0, 8.0),
-            ))
-            .fill();
             NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0).setFill();
             NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-                CGPoint::new(last.x - 2.25, last.y - 2.25),
-                CGSize::new(4.5, 4.5),
+                CGPoint::new(last.x - 2.0, last.y - 2.0),
+                CGSize::new(4.0, 4.0),
             ))
             .fill();
         }
@@ -468,62 +355,7 @@ impl SparklineView {
 }
 
 // ---------------------------------------------------------------------------
-// MiniAppBarView: slim proportional capsule bar for top processes
-// ---------------------------------------------------------------------------
-
-pub struct MiniBarIvars {
-    fraction: Cell<f64>,
-}
-
-define_class!(
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = MiniBarIvars]
-    pub struct MiniAppBarView;
-
-    impl MiniAppBarView {
-        #[unsafe(method(drawRect:))]
-        fn draw_rect(&self, _dirty_rect: CGRect) {
-            let bounds = self.bounds();
-            let frac = self.ivars().fraction.get().clamp(0.0, 1.0);
-            if frac <= 0.005 {
-                return;
-            }
-            let r = bounds.size.height * 0.5;
-            NSColor::labelColor()
-                .colorWithAlphaComponent(0.065)
-                .setFill();
-            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bounds, r, r).fill();
-
-            let fill_w = (bounds.size.width * frac)
-                .max(bounds.size.height)
-                .min(bounds.size.width);
-            let fill_rect = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(fill_w, bounds.size.height));
-            NSColor::systemBlueColor()
-                .colorWithAlphaComponent(0.62)
-                .setFill();
-            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(fill_rect, r, r).fill();
-        }
-    }
-);
-
-impl MiniAppBarView {
-    pub fn new(mtm: MainThreadMarker, frame: CGRect) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(MiniBarIvars {
-            fraction: Cell::new(0.0),
-        });
-        // SAFETY: `initWithFrame:` is the designated initializer of `NSView`.
-        unsafe { msg_send![super(this), initWithFrame: frame] }
-    }
-
-    pub fn set_fraction(&self, frac: f64) {
-        self.ivars().fraction.set(frac.clamp(0.0, 1.0));
-        self.setNeedsDisplay(true);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// CategoryDotView: tiny colored indicator dot for Breakdown Card rows
+// CategoryDotView: tiny colored indicator dot for breakdown rows
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
@@ -574,7 +406,7 @@ impl CategoryDotView {
 }
 
 // ---------------------------------------------------------------------------
-// HoverPillButton: borderless macOS Control-Center style action button with hover highlight
+// HoverPillButton: borderless macOS Control-Center style action button
 // ---------------------------------------------------------------------------
 
 pub struct HoverPillIvars {
@@ -638,8 +470,7 @@ impl HoverPillButton {
         let opts = NSTrackingAreaOptions::MouseEnteredAndExited
             | NSTrackingAreaOptions::ActiveInKeyWindow
             | NSTrackingAreaOptions::InVisibleRect;
-        // SAFETY: `btn` is a valid `NSResponder`/`NSView` owner for this tracking area,
-        // and `InVisibleRect` automatically keeps the rect synchronized with bounds.
+        // SAFETY: `btn` is a valid owner and `InVisibleRect` auto-tracks bounds.
         let area = unsafe {
             NSTrackingArea::initWithRect_options_owner_userInfo(
                 NSTrackingArea::alloc(),
@@ -678,7 +509,6 @@ define_class!(
             );
             let squircle = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(inset, r, r);
 
-            // Sleek deep-slate gradient surface
             let top = NSColor::colorWithSRGBRed_green_blue_alpha(0.16, 0.18, 0.25, 1.0);
             let bot = NSColor::colorWithSRGBRed_green_blue_alpha(0.08, 0.09, 0.13, 1.0);
             if let Some(grad) =
@@ -687,23 +517,19 @@ define_class!(
                 grad.drawInBezierPath_angle(&squircle, 270.0);
             }
 
-            // Crisp luminous inner edge
             NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 0.16).setStroke();
             squircle.setLineWidth(0.75);
             squircle.stroke();
 
-            // Three stacked memory-headroom bars inside (bottom-up in non-flipped NSView)
             let pad_x = w * 0.22;
             let bar_w = w - pad_x * 2.0;
             let bar_h = (h * 0.125).max(1.8);
             let bar_r = bar_h * 0.5;
 
-            // Bottom bar (vibrant blue)
             let b1 = CGRect::new(CGPoint::new(pad_x, h * 0.22), CGSize::new(bar_w, bar_h));
             NSColor::colorWithSRGBRed_green_blue_alpha(0.32, 0.66, 1.0, 1.0).setFill();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(b1, bar_r, bar_r).fill();
 
-            // Middle bar (cyan-teal, slightly shorter)
             let b2 = CGRect::new(
                 CGPoint::new(pad_x, h * 0.435),
                 CGSize::new(bar_w * 0.78, bar_h),
@@ -711,7 +537,6 @@ define_class!(
             NSColor::colorWithSRGBRed_green_blue_alpha(0.35, 0.88, 0.80, 0.95).setFill();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(b2, bar_r, bar_r).fill();
 
-            // Top headroom bar (subtle translucent track + glowing live green dot)
             let b3 = CGRect::new(
                 CGPoint::new(pad_x, h * 0.65),
                 CGSize::new(bar_w * 0.56, bar_h),

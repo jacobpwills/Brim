@@ -85,21 +85,13 @@ impl StatusBarAssets {
 }
 
 fn make_status_dot(r: f64, g: f64, b: f64) -> Retained<NSImage> {
-    let size = CGSize::new(9.0, 12.0);
+    let size = CGSize::new(7.0, 12.0);
     let block = RcBlock::new(move |_rect: CGRect| -> Bool {
-        // Soft halo ring for depth on both Light and Dark macOS menu bars.
-        NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 0.24).setFill();
-        NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-            CGPoint::new(0.5, 2.0),
-            CGSize::new(8.0, 8.0),
-        ))
-        .fill();
-
-        // Crisp 6pt core dot optically centered with menu bar text cap height.
+        // Clean, crisp 5.5pt solid dot optically centered with menu bar cap height.
         NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0).setFill();
         NSBezierPath::bezierPathWithOvalInRect(CGRect::new(
-            CGPoint::new(1.5, 3.0),
-            CGSize::new(6.0, 6.0),
+            CGPoint::new(0.75, 3.25),
+            CGSize::new(5.5, 5.5),
         ))
         .fill();
 

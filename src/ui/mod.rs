@@ -6,9 +6,8 @@ use crate::config::{
     is_launch_at_login_enabled, set_launch_at_login, AppConfig, RefreshInterval, StatusFormat,
 };
 use crate::metrics::{format_status_text, sample_memory, MemoryHistory, MemorySnapshot};
-use crate::processes::{AppMemoryEntry, ProcessScanner};
 use crate::thermal::{format_temp, ThermalReader};
-use crate::ui::popover::{PopoverContent, POPOVER_HEIGHT, POPOVER_WIDTH, TOP_APPS_ROWS};
+use crate::ui::popover::{PopoverContent, POPOVER_HEIGHT, POPOVER_WIDTH};
 use crate::ui::status_bar::StatusBarAssets;
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -29,9 +28,7 @@ struct RuntimeState {
     config: AppConfig,
     snapshot: MemorySnapshot,
     history: MemoryHistory,
-    scanner: ProcessScanner,
     thermal: ThermalReader,
-    top_apps: Vec<AppMemoryEntry>,
     last_bar_render: Option<(String, crate::metrics::HealthLevel, bool)>,
     timer: Option<Retained<NSTimer>>,
     global_monitor: Option<Retained<AnyObject>>,
@@ -78,7 +75,7 @@ define_class!(
     impl AppDelegate {
         #[unsafe(method(tick:))]
         fn tick(&self, _timer: Option<&NSTimer>) {
-            self.refresh_sample(false);
+            self.refresh_sample();
         }
 
         #[unsafe(method(statusItemClicked:))]
@@ -207,9 +204,7 @@ impl AppDelegate {
                 config,
                 snapshot: MemorySnapshot::default(),
                 history: MemoryHistory::new(),
-                scanner: ProcessScanner::new(),
                 thermal: ThermalReader::new(),
-                top_apps: Vec::new(),
                 last_bar_render: None,
                 timer: None,
                 global_monitor: None,
@@ -244,9 +239,8 @@ impl AppDelegate {
         let _ = self.ivars().status_item.set(status_item);
         let _ = self.ivars().assets.set(assets);
 
-        // Defer popover & process scanning until the user actually clicks the menu bar item
-        // so background startup stays ultra-lean.
-        self.refresh_sample(false);
+        // Defer popover creation until the user actually clicks the menu bar item.
+        self.refresh_sample();
         self.restart_timer(config.refresh);
     }
 
@@ -294,18 +288,13 @@ impl AppDelegate {
         self.ivars().popover.get().is_some_and(|p| p.isShown())
     }
 
-    fn refresh_sample(&self, force_process_scan: bool) {
-        let scan_processes = force_process_scan || self.is_popover_shown();
-
+    fn refresh_sample(&self) {
         {
             let mut st = self.ivars().state.borrow_mut();
             let temp_c = st.thermal.read_cpu_temp_c();
             let snap = sample_memory(temp_c);
             st.snapshot = snap;
             st.history.push(snap.used_percent);
-            if scan_processes {
-                st.top_apps = st.scanner.top_apps(TOP_APPS_ROWS);
-            }
         }
 
         self.redraw_status_bar();
@@ -358,12 +347,7 @@ impl AppDelegate {
             return;
         };
         let st = self.ivars().state.borrow();
-        content.update(
-            &st.snapshot,
-            &st.history,
-            &st.top_apps,
-            st.config.temp_fahrenheit,
-        );
+        content.update(&st.snapshot, &st.history, st.config.temp_fahrenheit);
     }
 
     fn toggle_popover(&self) {
@@ -387,7 +371,6 @@ impl AppDelegate {
             let mut st = self.ivars().state.borrow_mut();
             let temp_c = st.thermal.read_cpu_temp_c();
             st.snapshot = sample_memory(temp_c);
-            st.top_apps = st.scanner.top_apps(TOP_APPS_ROWS);
         }
         self.redraw_status_bar();
         self.redraw_popover();
@@ -521,7 +504,18 @@ impl AppDelegate {
             menu.addItem(&mi);
         }
 
-        if include_quit {
+        if !include_quit {
+            menu.addItem(&NSMenuItem::separatorItem(mtm));
+            let am_item = make_menu_item(
+                mtm,
+                "Open Activity Monitor",
+                sel!(openActivityMonitor:),
+                self,
+                0,
+                false,
+            );
+            menu.addItem(&am_item);
+        } else {
             menu.addItem(&NSMenuItem::separatorItem(mtm));
             let am_item = make_menu_item(
                 mtm,
