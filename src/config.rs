@@ -292,8 +292,8 @@ mod tests {
     #[test]
     fn xml_escape_handles_special_chars() {
         assert_eq!(
-            xml_escape("/Users/a&b/<Ramroom>.app"),
-            "/Users/a&amp;b/&lt;Ramroom&gt;.app"
+            xml_escape("/Applications/a&b/<Brim>.app"),
+            "/Applications/a&amp;b/&lt;Brim&gt;.app"
         );
     }
 }
